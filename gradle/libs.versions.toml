@@ -31,12 +31,11 @@ androidx-compose-material3 = { group = "androidx.compose.material3", name = "mat
 androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "backdrop" }
 youtubedl-android-next = { group = "com.github.hussain-najeb", name = "youtubedl-android-next", version.ref = "youtubedl" }
-youtubedl-natives-x86-64 = { group = "com.github.hussain-najeb.youtubedl-android-next", name = "youtubedl-android-next-natives-x86_64", version.ref = "youtubedl" }
+youtubedl-natives = { group = "com.github.hussain-najeb.youtubedl-android-next", name = "youtubedl-android-next-natives-x86_64", version.ref = "youtubedl" }
 androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
 androidx-media3-session = { group = "androidx.media3", name = "media3-session", version.ref = "media3" }
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

@@ -46,7 +46,7 @@ enum class SortMode { DEFAULT, TITLE, ARTIST }
 
 fun sortTracks(list: List<Track>, mode: SortMode): List<Track> = when (mode) {
     SortMode.TITLE -> list.sortedBy { it.title.lowercase() }
-    SortMode.ARTIST -> list.sortedBy { it.artist.lowercase() }.thenBy { it.title.lowercase() }
+    SortMode.ARTIST -> list.sortedWith(compareBy<Track> { it.artist.lowercase() }.thenBy { it.title.lowercase() })
     SortMode.DEFAULT -> list
 }
 

@@ -2,7 +2,7 @@ package com.example.lusic
 
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
-import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 
 /** Effets audio appliqués à la session audio du player : égaliseur et normalisation du volume. */
 object AudioFx {
@@ -20,7 +20,7 @@ object AudioFx {
     private var currentSession = -1
 
     @Synchronized
-    fun apply(player: Player?) {
+    fun apply(player: ExoPlayer?) {
         val session = player?.audioSessionId ?: return
         if (session != currentSession) {
             release()
@@ -45,12 +45,12 @@ object AudioFx {
         val eq = equalizer ?: return
         try {
             val range = eq.bandLevelRange
-            val count = eq.numberOfBands.coerceAtMost(gains.size)
+            val count = eq.numberOfBands.toInt().coerceAtMost(gains.size)
             for (i in 0 until count) {
                 val minDb = range[0] / 20f
                 val maxDb = range[1] / 20f
                 val db = gains[i].coerceIn(minDb, maxDb)
-                eq.setBandLevel(i.toShort(), (db * 20).toShort())
+                eq.setBandLevel(i.toShort(), (db * 20).toInt().toShort())
             }
         } catch (e: Exception) {
         }
