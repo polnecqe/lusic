@@ -40,13 +40,13 @@ android {
 }
 
 dependencies {
-    implementation("io.github.kyant0:backdrop:2.0.0")
-    implementation("com.github.hussain-najeb:youtubedl-android-next:v1.5.0")
-    debugImplementation("com.github.hussain-najeb.youtubedl-android-next:youtubedl-android-next-natives-x86_64:v1.5.0")
-    implementation("androidx.media3:media3-exoplayer:1.8.0")
-    implementation("androidx.media3:media3-session:1.8.0")
-    implementation("io.coil-kt:coil-compose:2.7.0")
-    implementation("androidx.compose.material:material-icons-extended")
+    implementation(libs.backdrop)
+    implementation(libs.youtubedl.android.next)
+    debugImplementation(libs.youtubedl.natives.x86.64)
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.session)
+    implementation(libs.coil.compose)
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
