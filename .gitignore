@@ -1,0 +1,36 @@
+*.class
+*.jar
+*.war
+*.ear
+
+# Gradle
+.gradle
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!gradle/wrapper/gradle-wrapper.properties
+
+# Maven
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+
+# IntelliJ
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# Android
+local.properties
+*.apk
+*.aab
+.cxx
+
+# Kotlin
+*.kt~
+
+# OS
+.DS_Store
+Thumbs.db
