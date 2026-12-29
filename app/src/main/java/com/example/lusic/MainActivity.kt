@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.core.net.toUri
 import kotlin.time.Duration.Companion.milliseconds
 import android.content.ComponentName
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.*
@@ -104,8 +105,27 @@ class MainActivity : ComponentActivity() {
         )
         val future = MediaController.Builder(this,
             SessionToken(this, ComponentName(this, PlayerService::class.java))).buildAsync()
-        future.addListener({ if (!isDestroyed) player = future.get().also { Preview.main = it } }, ContextCompat.getMainExecutor(this))
+        future.addListener({
+            if (!isDestroyed) {
+                player = future.get().also { Preview.main = it }
+                handleWidgetAction(intent.action)
+            }
+        }, ContextCompat.getMainExecutor(this))
         setContent { LusicTheme { App(player); Splash(player != null) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleWidgetAction(intent.action)
+    }
+
+    private fun handleWidgetAction(action: String?) {
+        val controller = player ?: return
+        when (action) {
+            Widgets.ACTION_TOGGLE -> if (controller.isPlaying) controller.pause() else controller.play()
+            Widgets.ACTION_NEXT -> controller.seekToNext()
+            Widgets.ACTION_PREVIOUS -> controller.seekToPrevious()
+        }
     }
 
     override fun onStop() {
@@ -129,7 +149,7 @@ private fun item(t: Track): MediaItem {
         .build()
 }
 
-private fun play(player: Player?, track: Track, list: List<Track>) = Store.download(track) {
+fun play(player: Player?, track: Track, list: List<Track>) = Store.download(track) {
     Preview.stop(resumeMain = false)
     Store.played(track)
     val queue = list.filter { Store.file(it.id).exists() }
@@ -181,7 +201,7 @@ private fun PreviewCover(t: Track, modifier: Modifier) {
 }
 
 @Composable
-private fun TrackRow(t: Track, onAdd: () -> Unit, onClick: () -> Unit) {
+fun TrackRow(t: Track, onAdd: () -> Unit, onClick: () -> Unit) {
     val p = Store.progress[t.id]
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).card(22).clickable(onClick = onClick).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -225,7 +245,7 @@ private fun Title(text: String, modifier: Modifier = Modifier) =
         style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
 
 @Composable
-private fun Cover(t: Track?, modifier: Modifier) {
+fun Cover(t: Track?, modifier: Modifier) {
     Box(modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center) {
         if (t == null) Icon(Icons.Rounded.MusicNote, null)
@@ -349,6 +369,20 @@ private fun App(player: MediaController?) {
             }) { (page, name) ->
             Column(Modifier.fillMaxSize()) {
             if (name != null) {
+                when {
+                    name == "@artists" -> ArtistsPage { open = "@artist:$it" }
+                    name == "@albums" -> AlbumsPage { open = "@album:$it" }
+                    name == "@history" -> HistoryPage(player, { adding = it })
+                    name == "@downloads" -> DownloadsPage(player, { adding = it })
+                    name.startsWith("@artist:") -> {
+                        val artist = name.removePrefix("@artist:")
+                        GroupDetailPage(artist, Store.artists()[artist].orEmpty(), player, { adding = it })
+                    }
+                    name.startsWith("@album:") -> {
+                        val album = name.removePrefix("@album:")
+                        GroupDetailPage(album, Store.albums()[album].orEmpty(), player, { adding = it })
+                    }
+                    else -> {
                 val list = tracksOf(Store.playlists[name])
                 Row(Modifier.fillMaxWidth().padding(12.dp).card(30).padding(16.dp),
                     verticalAlignment = Alignment.Bottom) {
@@ -370,6 +404,8 @@ private fun App(player: MediaController?) {
                     OutlinedButton({ start(true) }) { Text(tr("Aléatoire")) }
                 }
                 LazyColumn(contentPadding = PaddingValues(bottom = 200.dp)) { items(list, key = { it.id }) { t -> Box(Modifier.animateItem()) { TrackRow(t, { adding = t }) { play(player, t, list) } } } }
+                    }
+                }
             } else if (page == 0) {
                 val recent = tracksOf(Store.recent)
                 val liked = tracksOf(Store.playlists[LIKED])
@@ -423,6 +459,12 @@ private fun App(player: MediaController?) {
             } else {
                 BrandHeader()
                 Title(tr("Bibliothèque"))
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistChip({ open = "@artists" }, { Text(tr("Artistes")) })
+                    AssistChip({ open = "@albums" }, { Text(tr("Albums")) })
+                    AssistChip({ open = "@history" }, { Text(tr("Historique d'écoute")) })
+                    AssistChip({ open = "@downloads" }, { Text(tr("Téléchargements")) })
+                }
                 if (Store.playlists.values.all { it.isEmpty() }) {
                     Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Rounded.LibraryMusic, null, tint = MaterialTheme.colorScheme.primary,
@@ -546,6 +588,7 @@ private fun Full(player: Player?, t: Track, playing: Boolean, tick: Int, close: 
 
     var queue by remember { mutableStateOf(false) }
     var timer by remember { mutableStateOf(false) }
+    var showLyrics by remember(t.id) { mutableStateOf(false) }
     if (timer) SleepDialog(player) { timer = false }
     val glass = rememberLayerBackdrop()
     Box(Modifier.fillMaxSize()) {
@@ -559,11 +602,12 @@ private fun Full(player: Player?, t: Track, playing: Boolean, tick: Int, close: 
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 Btn(Icons.Rounded.KeyboardArrowDown, tr("Réduire"), onClick = close)
                 Row {
+                    Btn(Icons.Rounded.Subtitles, tr("Paroles"), if (showLyrics) accent else plain) { showLyrics = !showLyrics }
                     Btn(Icons.Rounded.Bedtime, tr("Minuterie")) { timer = true }
                     Btn(Icons.AutoMirrored.Rounded.QueueMusic, tr("File d'attente")) { queue = !queue }
                 }
             }
-            if (queue) LazyColumn(Modifier.weight(1f)) {
+            if (showLyrics) LyricsView(player, t, Modifier.weight(1f)) else if (queue) LazyColumn(Modifier.weight(1f)) {
                 items(List(player?.mediaItemCount ?: 0) { it }) { i ->
                     val m = player?.getMediaItemAt(i)
                     Text(
@@ -586,12 +630,16 @@ private fun Full(player: Player?, t: Track, playing: Boolean, tick: Int, close: 
                         for (size in listOf(0.9f, 0.78f, 0.66f)) Box(
                             Modifier.fillMaxSize(size).border(1.dp, Color(0xFF333333), CircleShape)
                         )
-                        AsyncImage(
-                            t.cover,
-                            null,
-                            Modifier.fillMaxSize(0.55f).clip(CircleShape),
-                            contentScale = ContentScale.Crop
-                        )
+                        AnimatedContent(t.id, label = "cover", transitionSpec = {
+                            fadeIn(tween(400)) togetherWith fadeOut(tween(400))
+                        }) {
+                            AsyncImage(
+                                t.cover,
+                                null,
+                                Modifier.fillMaxSize(0.55f).clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
                     }
                 }
             Column(Modifier.padding(top = 16.dp).liquid(glass, 32).padding(16.dp)) {

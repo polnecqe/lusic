@@ -14,9 +14,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-data class Track(val id: String, val title: String, val artist: String, val seconds: Int) {
+data class Track(val id: String, val title: String, val artist: String, val seconds: Int, val album: String = "") {
     val cover get() = "https://i.ytimg.com/vi/$id/mqdefault.jpg"
 }
+
+data class HistoryEntry(val trackId: String, val timestamp: Long, val positionMs: Long = 0L)
 
 const val LIKED = "Titres likés"
 
@@ -28,6 +30,8 @@ object Store {
     var tracks by mutableStateOf(mapOf<String, Track>())
     var playlists by mutableStateOf(mapOf(LIKED to listOf<String>()))
     var recent by mutableStateOf(listOf<String>())
+    var history by mutableStateOf(listOf<HistoryEntry>())
+        private set
     val progress = mutableStateMapOf<String, Float>()
 
     private val saved get() = File(app.filesDir, "library.json")
@@ -57,11 +61,20 @@ object Store {
                 runCatching {
                     val o = t.getJSONObject(id)
                     id to Track(id, o.optString("title").take(200), o.optString("artist").take(200),
-                        o.optInt("seconds", 0).coerceIn(0, 24 * 60 * 60))
+                        o.optInt("seconds", 0).coerceIn(0, 24 * 60 * 60), o.optString("album").take(200))
                 }.getOrNull()
             }.toMap()
             root.optJSONArray("recent")?.let { a ->
                 recent = List(a.length()) { a.optString(it) }.filter(::validId).take(12)
+            }
+            root.optJSONArray("history")?.let { a ->
+                val entries = mutableListOf<HistoryEntry>()
+                for (i in 0 until a.length()) {
+                    val o = a.optJSONObject(i) ?: continue
+                    val id = o.optString("trackId")
+                    if (validId(id)) entries += HistoryEntry(id, o.optLong("timestamp"), o.optLong("positionMs"))
+                }
+                history = entries.take(200)
             }
             val p = root.getJSONObject("playlists")
             playlists = p.keys().asSequence().filter { it.isNotBlank() && it.length <= 60 }.associateWith { name ->
@@ -74,13 +87,17 @@ object Store {
     private fun save() {
         val t = JSONObject()
         tracks.values.forEach {
-            t.put(it.id, JSONObject().put("title", it.title).put("artist", it.artist).put("seconds", it.seconds))
+            t.put(it.id, JSONObject().put("title", it.title).put("artist", it.artist).put("seconds", it.seconds)
+                .put("album", it.album))
         }
         val p = JSONObject()
         playlists.forEach { (name, ids) -> p.put(name, JSONArray(ids)) }
+        val h = JSONArray()
+        history.forEach { h.put(JSONObject().put("trackId", it.trackId).put("timestamp", it.timestamp).put("positionMs", it.positionMs)) }
         runCatching {
             val payload = JSONObject().put("tracks", t).put("playlists", p)
-                .put("recent", JSONArray(recent.filter(::validId))).toString()
+                .put("recent", JSONArray(recent.filter(::validId)))
+                .put("history", h).toString()
             val atomic = AtomicFile(saved)
             var output: java.io.FileOutputStream? = null
             try {
@@ -109,11 +126,18 @@ object Store {
         }
     }
 
+    /** Format de flux selon la qualité audio choisie dans les réglages. */
+    private val audioFormat get() = when (Settings.audioQuality) {
+        "low" -> "worstaudio[ext=m4a]/worstaudio/bestaudio[abr<=96]/bestaudio"
+        "medium" -> "bestaudio[abr<=160][ext=m4a]/bestaudio[abr<=160]/bestaudio"
+        else -> "bestaudio[ext=m4a]/bestaudio"
+    }
+
     suspend fun streamUrl(id: String): String = withContext(Dispatchers.IO) {
         require(validId(id)) { "Identifiant de morceau invalide" }
         engine()
         val request = YoutubeDLRequest("https://www.youtube.com/watch?v=$id")
-        request.addOption("-f", "bestaudio[ext=m4a]/bestaudio")
+        request.addOption("-f", audioFormat)
         request.addOption("--get-url")
         YoutubeDL.execute(request).out.trim().lineSequence().first()
     }
@@ -133,7 +157,8 @@ object Store {
                 if (!validId(id)) return@runCatching null
                 Track(id, o.optString("title").take(200),
                     o.optString("channel", o.optString("uploader")).take(200),
-                    o.optDouble("duration", 0.0).toInt().coerceIn(0, 24 * 60 * 60))
+                    o.optDouble("duration", 0.0).toInt().coerceIn(0, 24 * 60 * 60),
+                    o.optString("album").take(200))
             }.getOrNull()
         }
     }
@@ -141,7 +166,7 @@ object Store {
     fun download(track: Track, then: () -> Unit = {}) {
         require(validId(track.id)) { "Identifiant de morceau invalide" }
         tracks = tracks + (track.id to track.copy(title = track.title.take(200), artist = track.artist.take(200),
-            seconds = track.seconds.coerceIn(0, 24 * 60 * 60)))
+            seconds = track.seconds.coerceIn(0, 24 * 60 * 60), album = track.album.take(200)))
         save()
         if (track.id in progress) return
         if (file(track.id).exists()) return then()
@@ -151,7 +176,7 @@ object Store {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     val request = YoutubeDLRequest("https://www.youtube.com/watch?v=${track.id}")
-                    request.addOption("-f", "bestaudio[ext=m4a]/bestaudio")
+                    request.addOption("-f", audioFormat)
                     request.addOption("-x")
                     request.addOption("--audio-format", "m4a")
                     request.addOption("-o", File(app.filesDir, "music/%(id)s.%(ext)s").absolutePath)
@@ -168,6 +193,7 @@ object Store {
 
     fun played(track: Track) {
         recent = (listOf(track.id) + (recent - track.id)).take(12)
+        history = (listOf(HistoryEntry(track.id, System.currentTimeMillis())) + history).take(200)
         save()
     }
 
@@ -193,5 +219,64 @@ object Store {
     fun delete(name: String) {
         playlists = playlists - name
         save()
+    }
+
+    // ---- Gestion de l'espace de stockage ----
+
+    fun downloadSize(id: String): Long = if (file(id).exists()) file(id).length() else 0L
+
+    fun totalDownloadSize(): Long {
+        removed
+        return tracks.keys.sumOf { downloadSize(it) }
+    }
+
+    fun downloadedTracks(): List<Track> {
+        removed
+        return tracks.values.filter { file(it.id).exists() }
+    }
+
+    /** Supprime les téléchargements les plus petits hors playlists/recents pour libérer la moitié de l'espace. */
+    fun freeSpace(): Long {
+        val keep = playlists.values.flatten().toSet() + recent.toSet()
+        val candidates = downloadedTracks().filter { it.id !in keep }.sortedBy { downloadSize(it.id) }
+        var freed = 0L
+        var target = totalDownloadSize() / 2
+        for (t in candidates) {
+            if (target <= 0) break
+            val size = downloadSize(t.id)
+            removeDownload(t.id)
+            freed += size
+            target -= size
+        }
+        return freed
+    }
+
+    // ---- Groupements bibliothèques ----
+
+    fun artists(): Map<String, List<Track>> = tracks.values.groupBy { it.artist.ifBlank { "?" } }
+        .toList().sortedBy { it.first }.toMap()
+
+    fun albums(): Map<String, List<Track>> = tracks.values.groupBy { it.album.ifBlank { it.artist.ifBlank { "?" } } }
+        .toList().sortedBy { it.first }.toMap()
+
+    // ---- Protection des données ----
+
+    fun clearListeningHistory() {
+        history = emptyList()
+        recent = emptyList()
+        save()
+    }
+
+    /** Supprime la bibliothèque, l'historique et tous les téléchargements de l'appareil. */
+    fun clearAllData() {
+        tracks = emptyMap()
+        playlists = mapOf(LIKED to emptyList())
+        recent = emptyList()
+        history = emptyList()
+        progress.clear()
+        runCatching { saved.delete() }
+        runCatching { musicDir.deleteRecursively() }
+        Settings.saveHistory(emptyList())
+        message(tr("Données supprimées"))
     }
 }
