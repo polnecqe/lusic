@@ -19,8 +19,12 @@ import com.example.lusic.Settings
 
 val Accent = Color(0xFFFF7A18)
 
-private val Dark = darkColorScheme(
-    primary = Accent, onPrimary = Color(0xFF1A0A00),
+private fun Color.darken(factor: Float) = copy(red = red * factor, green = green * factor, blue = blue * factor)
+private fun Color.onColor() =
+    if (red * 0.299f + green * 0.587f + blue * 0.114f > 0.6f) Color.Black else Color.White
+
+private fun darkScheme(accent: Color) = darkColorScheme(
+    primary = accent, onPrimary = accent.onColor(),
     secondary = Color(0xFFFF9A1F), tertiary = Color(0xFFFF2D45),
     background = Color(0xFF050505), onBackground = Color(0xFFFFF7F1),
     surface = Color(0xFF0B0908), onSurface = Color(0xFFFFF7F1),
@@ -30,8 +34,8 @@ private val Dark = darkColorScheme(
     onSurfaceVariant = Color(0xFFBDB0A7), outline = Color(0xFF5A4A40)
 )
 
-private val Light = lightColorScheme(
-    primary = Color(0xFFB84A00), onPrimary = Color.White,
+private fun lightScheme(accent: Color) = lightColorScheme(
+    primary = accent.darken(0.65f), onPrimary = Color.White,
     background = Color(0xFFFFFAF6), onBackground = Color(0xFF1D120A),
     surface = Color(0xFFFFFAF6), onSurface = Color(0xFF1D120A),
     surfaceContainer = Color(0xF7FFF1E6), surfaceContainerHigh = Color(0xF7FFEADB),
@@ -64,7 +68,8 @@ fun appBackground(): Brush = Brush.verticalGradient(
 fun LusicTheme(content: @Composable () -> Unit) {
     val theme = Settings.theme
     val light = theme == "light" || (theme == "auto" && !isSystemInDarkTheme())
-    val colors = if (light) Light else Dark
+    val accent = Settings.accentColors[Settings.accentColor] ?: Accent
+    val colors = if (light) lightScheme(accent) else darkScheme(accent)
     val view = LocalView.current
     SideEffect {
         val bars = WindowCompat.getInsetsController((view.context as Activity).window, view)

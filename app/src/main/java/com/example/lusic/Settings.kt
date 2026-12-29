@@ -2,6 +2,8 @@ package com.example.lusic
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import java.util.Locale
@@ -26,6 +29,25 @@ object Settings {
         private set
     var history by mutableStateOf(listOf<String>())
         private set
+    var audioQuality by mutableStateOf("high")
+        private set
+    var crossfade by mutableStateOf(false)
+        private set
+    var loudnessNormalization by mutableStateOf(false)
+        private set
+    var equalizerPreset by mutableStateOf("flat")
+        private set
+    var accentColor by mutableStateOf("orange")
+        private set
+
+    val audioQualities = listOf("high" to "Haute", "medium" to "Moyenne", "low" to "Économique")
+    val accentColors = mapOf(
+        "orange" to Color(0xFFFF7A18),
+        "violet" to Color(0xFF9C6BFF),
+        "rose" to Color(0xFFFF2D78),
+        "vert" to Color(0xFF2FD47A),
+        "bleu" to Color(0xFF2F9BFF)
+    )
 
     fun searched(query: String) = saveHistory((listOf(query) + (history - query)).take(8))
     fun saveHistory(list: List<String>) {
@@ -38,6 +60,11 @@ object Settings {
         theme = prefs.getString("theme", "dark")?.takeIf { it in setOf("auto", "dark", "light") } ?: "dark"
         history = prefs.getString("history", "").orEmpty().split("\n").filter { it.isNotBlank() }.take(8)
         language = prefs.getString("language", "auto")?.takeIf { it in setOf("auto", "fr", "en", "es", "de") } ?: "auto"
+        audioQuality = prefs.getString("audioQuality", "high")?.takeIf { it in audioQualities.map { q -> q.first } } ?: "high"
+        crossfade = prefs.getBoolean("crossfade", false)
+        loudnessNormalization = prefs.getBoolean("loudnessNormalization", false)
+        equalizerPreset = prefs.getString("equalizerPreset", "Plat")?.takeIf { it in AudioFx.presets.keys } ?: "Plat"
+        accentColor = prefs.getString("accentColor", "orange")?.takeIf { it in accentColors.keys } ?: "orange"
     }
 
     fun chooseTheme(value: String) {
@@ -49,6 +76,29 @@ object Settings {
         if (value !in setOf("auto", "fr", "en", "es", "de")) return
         language = value
         prefs.edit().putString("language", value).apply()
+    }
+    fun chooseAudioQuality(value: String) {
+        if (value !in audioQualities.map { q -> q.first }) return
+        audioQuality = value
+        prefs.edit().putString("audioQuality", value).apply()
+    }
+    fun chooseCrossfade(value: Boolean) {
+        crossfade = value
+        prefs.edit().putBoolean("crossfade", value).apply()
+    }
+    fun chooseLoudnessNormalization(value: Boolean) {
+        loudnessNormalization = value
+        prefs.edit().putBoolean("loudnessNormalization", value).apply()
+    }
+    fun chooseEqualizerPreset(value: String) {
+        if (value !in AudioFx.presets.keys) return
+        equalizerPreset = value
+        prefs.edit().putString("equalizerPreset", value).apply()
+    }
+    fun chooseAccentColor(value: String) {
+        if (value !in accentColors.keys) return
+        accentColor = value
+        prefs.edit().putString("accentColor", value).apply()
     }
 }
 
@@ -127,7 +177,44 @@ private val texts = mapOf(
     "Confidentialité" to "Privacy|Privacidad|Datenschutz",
     "Les réglages sont enregistrés sur cet appareil." to "Settings are stored on this device.|Los ajustes se guardan en este dispositivo.|Einstellungen werden auf diesem Gerät gespeichert.",
     "Historique de recherche" to "Search history|Historial de búsqueda|Suchverlauf",
-    "Effacer l'historique" to "Clear history|Borrar historial|Suchverlauf löschen"
+    "Effacer l'historique" to "Clear history|Borrar historial|Suchverlauf löschen",
+    "Audio" to "Audio|Audio|Audio",
+    "Qualité audio" to "Audio quality|Calidad de audio|Audioqualität",
+    "Haute" to "High|Alta|Hoch",
+    "Moyenne" to "Medium|Media|Mittel",
+    "Économique" to "Economy|Económica|Sparsam",
+    "Fondu enchaîné" to "Crossfade|Fundido|Schnellüberblendung",
+    "Normalisation du volume" to "Volume normalization|Normalización de volumen|Lautnormierung",
+    "Égaliseur" to "Equalizer|Ecualizador|Equalizer",
+    "Plat" to "Flat|Plano|Neutral",
+    "Rock" to "Rock|Rock|Rock",
+    "Pop" to "Pop|Pop|Pop",
+    "Jazz" to "Jazz|Jazz|Jazz",
+    "Classique" to "Classical|Clásica|Klassisch",
+    "Couleur d'accent" to "Accent color|Color de acento|Akzentfarbe",
+    "Orange" to "Orange|Naranja|Orange",
+    "Violet" to "Purple|violeta|Violett",
+    "Rose" to "Pink|Rosa|Pink",
+    "Vert" to "Green|Verde|Grün",
+    "Bleu" to "Blue|Azul|Blau",
+    "Paroles" to "Lyrics|Letra|Songtext",
+    "Historique d'écoute" to "Listening history|Historial de escucha|Hörverlauf",
+    "Téléchargements" to "Downloads|Descargas|Downloads",
+    "Artistes" to "Artists|Artistas|Künstler",
+    "Albums" to "Albums|Álbumes|Alben",
+    "Trier par titre" to "Sort by title|Ordenar por título|Nach Titel sortieren",
+    "Trier par artiste" to "Sort by artist|Ordenar por artista|Nach Künstler sortieren",
+    "Effacer l'historique d'écoute" to "Clear listening history|Eliminar historial de escucha|Hörverlauf löschen",
+    "Supprimer toutes les données" to "Delete all data|Eliminar todos los datos|Alle Daten löschen",
+    "Vos données restent sur cet appareil. Aucune donnée n'est envoyée à un serveur." to "Your data stays on this device. No data is sent to a server.| Tus datos permanecen en este dispositivo. Ningún dato se envía a un servidor.| Ihre Daten bleiben auf diesem Gerät. Keine Daten werden an einen Server gesendet.",
+    "Espace utilisé" to "Storage used|Espacio usado|Belegter Speicher",
+    "Libérer de l'espace" to "Free up space|Liberar espacio|Speicher freigeben",
+    "Aucune parole disponible" to "No lyrics available|No hay letra disponible|Keine Songtexte verfügbar",
+    "Paroles non synchronisées" to "Unsynced lyrics|Letra no sincronizada|Nicht synchronisierte Songtexte",
+    "Données supprimées" to "Data deleted|Datos eliminados|Daten gelöscht",
+    "Format" to "Format|Formato|Format",
+    "Trier" to "Sort|Ordenar|Sortieren",
+    "Défaut" to "Default|Predeterminado|Standard"
 )
 
 @Composable
@@ -161,6 +248,19 @@ private fun SettingsChoice(icon: ImageVector, title: String, selected: Boolean, 
 }
 
 @Composable
+private fun SettingsToggle(icon: ImageVector, title: String, checked: Boolean, onCheck: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .clickable { onCheck(!checked) }.padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium)
+        Switch(checked, onCheckedChange = onCheck)
+    }
+}
+
+@Composable
 fun SettingsDialog(close: () -> Unit) {
     AlertDialog(
         onDismissRequest = close,
@@ -176,6 +276,34 @@ fun SettingsDialog(close: () -> Unit) {
                     SettingsChoice(Icons.Rounded.BrightnessAuto, tr("Automatique"), Settings.theme == "auto") { Settings.chooseTheme("auto") }
                     SettingsChoice(Icons.Rounded.DarkMode, tr("Sombre"), Settings.theme == "dark") { Settings.chooseTheme("dark") }
                     SettingsChoice(Icons.Rounded.LightMode, tr("Clair"), Settings.theme == "light") { Settings.chooseTheme("light") }
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+                    Text(tr("Couleur d'accent"), Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
+                    Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Settings.accentColors.forEach { (name, color) ->
+                            val selected = Settings.accentColor == name
+                            Box(
+                                Modifier.size(36.dp).clip(RoundedCornerShape(18.dp)).clickable { Settings.chooseAccentColor(name) }
+                                    .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(18.dp)) else Modifier)
+                                    .background(color),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+                SettingsSection(tr("Audio"), Icons.Rounded.GraphicEq) {
+                    SettingsChoice(Icons.Rounded.HighQuality, tr("Haute"), Settings.audioQuality == "high") { Settings.chooseAudioQuality("high") }
+                    SettingsChoice(Icons.Rounded.MusicNote, tr("Moyenne"), Settings.audioQuality == "medium") { Settings.chooseAudioQuality("medium") }
+                    SettingsChoice(Icons.Rounded.Savings, tr("Économique"), Settings.audioQuality == "low") { Settings.chooseAudioQuality("low") }
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+                    SettingsToggle(Icons.Rounded.BlurOn, tr("Fondu enchaîné"), Settings.crossfade) { Settings.chooseCrossfade(it) }
+                    SettingsToggle(Icons.Rounded.VolumeUp, tr("Normalisation du volume"), Settings.loudnessNormalization) { Settings.chooseLoudnessNormalization(it) }
+                    Text(tr("Égaliseur"), Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
+                    AudioFx.presets.keys.forEach { preset ->
+                        SettingsChoice(Icons.Rounded.Equalizer, tr(preset), Settings.equalizerPreset == preset) { Settings.chooseEqualizerPreset(preset) }
+                    }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
                 SettingsSection(tr("Préférences"), Icons.Rounded.Tune) {
@@ -193,13 +321,25 @@ fun SettingsDialog(close: () -> Unit) {
                 SettingsSection(tr("Confidentialité"), Icons.Rounded.Shield) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {
                         Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.primary)
-                        Text(tr("Les réglages sont enregistrés sur cet appareil."), Modifier.padding(start = 12.dp),
+                        Text(tr("Vos données restent sur cet appareil. Aucune donnée n'est envoyée à un serveur."), Modifier.padding(start = 12.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { Settings.saveHistory(emptyList()) }
                         .padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.DeleteSweep, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(tr("Effacer l'historique"), Modifier.weight(1f).padding(start = 12.dp))
+                        Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { Store.clearListeningHistory() }
+                        .padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.History, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Effacer l'historique d'écoute"), Modifier.weight(1f).padding(start = 12.dp))
+                        Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { Store.clearAllData() }
+                        .padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.DeleteForever, null, tint = MaterialTheme.colorScheme.error)
+                        Text(tr("Supprimer toutes les données"), Modifier.weight(1f).padding(start = 12.dp), color = MaterialTheme.colorScheme.error)
                         Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
